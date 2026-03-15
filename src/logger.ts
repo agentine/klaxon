@@ -4,6 +4,7 @@ import {
   type SignaleOptions,
   type SignaleConfig,
   type LogType,
+  type LogLevel,
   type CommandType,
 } from './types.js';
 import { defaultTypes } from './defaults.js';
@@ -113,10 +114,18 @@ export class Signale<T extends string = CommandType> {
    * Create a new scoped instance.
    */
   scope(...names: string[]): Signale<T> {
-    const child = Object.create(this) as Signale<T>;
-    child._scopes = [...this._scopes, ...names];
-    child._timers = new TimerStore();
-    child._interactiveManager = new InteractiveManager();
+    const child = new Signale<T>({
+      config: { ...this._config },
+      disabled: this._disabled,
+      interactive: this._interactive,
+      logLevel: levelName(this._logLevel),
+      scope: [...this._scopes, ...names],
+      stream: this._stream,
+      secrets: [...this._secrets],
+    } as SignaleOptions<T>);
+    // Preserve custom types from parent
+    child._types = { ...this._types };
+    child._createLogMethods();
     return child;
   }
 
@@ -124,10 +133,16 @@ export class Signale<T extends string = CommandType> {
    * Return a clone without any scope.
    */
   unscope(): Signale<T> {
-    const child = Object.create(this) as Signale<T>;
-    child._scopes = [];
-    child._timers = new TimerStore();
-    child._interactiveManager = new InteractiveManager();
+    const child = new Signale<T>({
+      config: { ...this._config },
+      disabled: this._disabled,
+      interactive: this._interactive,
+      logLevel: levelName(this._logLevel),
+      stream: this._stream,
+      secrets: [...this._secrets],
+    } as SignaleOptions<T>);
+    child._types = { ...this._types };
+    child._createLogMethods();
     return child;
   }
 
@@ -340,6 +355,13 @@ function normalizeScope(scope: string | string[] | undefined): string[] {
 function normalizeStream(stream: Writable | Writable[] | undefined): Writable[] {
   if (!stream) return [process.stderr];
   return Array.isArray(stream) ? stream : [stream];
+}
+
+function levelName(n: number): LogLevel {
+  for (const [name, val] of Object.entries(LOG_LEVELS)) {
+    if (val === n) return name as LogLevel;
+  }
+  return 'info';
 }
 
 function getCallerFile(): string | undefined {
